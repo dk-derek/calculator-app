@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Calculator</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <main class="calculator">
+    <h1>Calculator</h1>
+    <div class="panel">
+      <input id="expr" placeholder="Enter expression, e.g. 2+2 or sin(pi/2)" autofocus />
+      <div class="actions">
+        <button id="calc">Calculate</button>
+        <button id="clear">Clear</button>
+      </div>
+      <div id="result" class="result">Result will appear here</div>
+      <h2>History</h2>
+      <ul id="history" class="history"></ul>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,91 @@
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+import ast
+import operator
+import math
+import uvicorn
+
+app = FastAPI()
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
+
+class CalcRequest(BaseModel):
+	expr: str
+
+
+_BIN_OPS = {
+	ast.Add: operator.add,
+	ast.Sub: operator.sub,
+	ast.Mult: operator.mul,
+	ast.Div: operator.truediv,
+	ast.Pow: operator.pow,
+	ast.Mod: operator.mod,
+	ast.FloorDiv: operator.floordiv,
+}
+
+_UNARY_OPS = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+
+_SAFE_NAMES = {k: getattr(math, k) for k in dir(math) if not k.startswith("__")}
+_SAFE_NAMES.update({"abs": abs, "round": round, "pow": pow})
+
+
+def _eval_node(node):
+	if isinstance(node, ast.Expression):
+		return _eval_node(node.body)
+	if isinstance(node, ast.Constant):
+		if isinstance(node.value, (int, float)):
+			return node.value
+		raise ValueError("Only numeric constants are allowed")
+	if isinstance(node, ast.BinOp):
+		op_type = type(node.op)
+		if op_type in _BIN_OPS:
+			left = _eval_node(node.left)
+			right = _eval_node(node.right)
+			return _BIN_OPS[op_type](left, right)
+		raise ValueError("Unsupported binary operator")
+	if isinstance(node, ast.UnaryOp):
+		op_type = type(node.op)
+		if op_type in _UNARY_OPS:
+			operand = _eval_node(node.operand)
+			return _UNARY_OPS[op_type](operand)
+		raise ValueError("Unsupported unary operator")
+	if isinstance(node, ast.Call):
+		if isinstance(node.func, ast.Name):
+			func_name = node.func.id
+			if func_name in _SAFE_NAMES:
+				args = [_eval_node(a) for a in node.args]
+				return _SAFE_NAMES[func_name](*args)
+		raise ValueError("Only safe math function calls are allowed")
+	if isinstance(node, ast.Name):
+		if node.id in _SAFE_NAMES:
+			return _SAFE_NAMES[node.id]
+		raise ValueError("Unknown name")
+	if isinstance(node, ast.Tuple):
+		return tuple(_eval_node(elt) for elt in node.elts)
+	raise ValueError(f"Unsupported expression: {type(node).__name__}")
+
+
+def safe_eval(expr: str):
+	node = ast.parse(expr, mode="eval")
+	return _eval_node(node)
+
+
+@app.post("/api/calc")
+async def calc(req: CalcRequest):
+	expr = req.expr or ""
+	try:
+		result = safe_eval(expr)
+		return {"result": result}
+	except Exception as e:
+		return {"error": str(e)}
+
+
+@app.get("/")
+async def index():
+	return FileResponse("static/index.html")
+
+
+if __name__ == "__main__":
+	uvicorn.run("calculator:app", host="127.0.0.1", port=8000, reload=True)
